@@ -3,6 +3,8 @@
 
 #include "general_modbus_definitions.h"
 
+#include <cstddef>
+
 struct RTUFramer {
     // Constants
     static constexpr uint16_t ADU_BEGIN_SIZE_BYTES = 1;
@@ -23,7 +25,7 @@ struct RTUFramer {
     }
 
     // Build frame
-    static inline bool BuildAduFrame(uint8_t* buffer, const uint8_t pduSize, const uint16_t, const uint8_t targetAddress)
+    static inline bool BuildAduFrame(uint8_t* buffer, const uint16_t pduSize, const uint16_t, const uint8_t targetAddress)
     {
         if ((pduSize + ADU_BEGIN_SIZE_BYTES + ADU_END_SIZE_BYTES) > MAX_PDU_SIZE)
             return false;
@@ -35,11 +37,11 @@ struct RTUFramer {
         return true;
     }
 
-    // Parse frame
-    static inline bool ValidateAduFrame(const uint8_t* buffer, const uint8_t aduSize, const uint16_t, const uint8_t targetAddress)
+    // Parse frame, returns the PDU size or 0 when the frame is invalid
+    static inline uint16_t ValidateAduFrame(const uint8_t* buffer, const uint16_t aduSize, const uint16_t, const uint8_t targetAddress)
     {
         if ((aduSize < MINIMUM_PDU_SIZE) || (aduSize > MAX_PDU_SIZE))
-            return false;
+            return 0;
 
         const uint16_t calculatedCrc = CalcCRC16(buffer, aduSize - ADU_END_SIZE_BYTES);
         bool           valid         = true;
@@ -48,7 +50,7 @@ struct RTUFramer {
         valid = valid && (ModbusDefinitions::LSB(calculatedCrc) == buffer[aduSize - 2]);
         valid = valid && (ModbusDefinitions::MSB(calculatedCrc) == buffer[aduSize - 1]);
 
-        return valid;
+        return valid ? (aduSize - ADU_BEGIN_SIZE_BYTES - ADU_END_SIZE_BYTES) : 0;
     }
 };
 

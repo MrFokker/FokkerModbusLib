@@ -20,7 +20,7 @@ class ClientExchangeHelper
   public:
     ModbusPortInterface::TransmitCallback m_txCallback{};
     ModbusPortInterface::ReceiveCallback  m_rxCallback{};
-    etl::array_view<uint8_t>              m_rxBuffer{};
+    etl::span<uint8_t>                    m_rxBuffer{};
 
     bool                          m_callbackCalled = false;
     ModbusClientInterface::Result m_lastResult     = ModbusClientInterface::Result::NO_ERROR;

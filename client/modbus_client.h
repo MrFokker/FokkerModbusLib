@@ -285,14 +285,13 @@ class ModbusClient : public ModbusClientInterface
         const RequestAdministration& request = m_currentRequests;
 
         // Validate Response
-        uint8_t pduSize = Framer::ValidateAduFrame(m_buffer.data(), length, request.m_transactionId, request.m_targetAddress);
-        ModbusDefinitions::ExceptionCodes errorCode = HandleErrorResponse(Framer::ADU_BEGIN_SIZE_BYTES);
+        const uint16_t pduSize = Framer::ValidateAduFrame(m_buffer.data(), length, request.m_transactionId, request.m_targetAddress);
 
         if (pduSize == 0) {
             // Transport error
             // TODO: Add retry, because of data corruption
             HandleFinish(Result::SHIT_HAPPEND);
-        } else if (errorCode != ModbusDefinitions::ExceptionCodes::DEFAULT_VALUE) {
+        } else if (HandleErrorResponse(Framer::ADU_BEGIN_SIZE_BYTES) != ModbusDefinitions::ExceptionCodes::DEFAULT_VALUE) {
             // Return Error code
             HandleFinish(Result::ERROR_RESPONSE);
         } else if (!ParsePduFrame(Framer::ADU_BEGIN_SIZE_BYTES, pduSize)) {
@@ -313,26 +312,28 @@ class ModbusClient : public ModbusClientInterface
         return error;
     }
 
-    bool ParsePduFrame(uint8_t pduOffset, uint8_t pduSize)
+    bool ParsePduFrame(uint8_t pduOffset, uint16_t pduSize)
     {
-        static constexpr uint8_t     WRITE_RESPONSE_PDU_SIZE = 5;
+        static constexpr uint16_t    WRITE_RESPONSE_PDU_SIZE = 5;
         const RequestAdministration& request                 = m_currentRequests;
         bool                         success                 = false;
         etl::byte_stream_reader      reader(m_buffer.data() + pduOffset, pduSize, etl::endian::big);
 
         success = (request.m_functionCode == ModbusDefinitions::ToFunctionCode(reader.read_unchecked<uint8_t>()));
 
-        if ((request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_COILS) ||
-            (request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_DISCRETE_INPUTS) ||
-            (request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_HOLDING_REGISTERS) ||
+        if ((request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_HOLDING_REGISTERS) ||
             (request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_INPUT_REGISTERS)) {
-            const uint8_t byteCount = reader.read_unchecked<uint8_t>();
-            success                 = success && (byteCount % 2 == 0) && (byteCount == (pduSize - 2));
-            // success = success && (request.m_quantity == ??)
-            for (uint8_t registerIndex = 0; success && registerIndex < (byteCount / 2); ++registerIndex) {
+            static constexpr uint16_t READ_RESPONSE_HEADER_SIZE = 2; // Function code + byte count
+            success                                             = success && (pduSize >= READ_RESPONSE_HEADER_SIZE);
+            const uint16_t byteCount                            = success ? reader.read_unchecked<uint8_t>() : 0;
+            success = success && (byteCount == (pduSize - READ_RESPONSE_HEADER_SIZE)) && (byteCount == (request.m_quantity * 2));
+            for (uint16_t registerIndex = 0; success && registerIndex < request.m_quantity; ++registerIndex) {
                 request.m_appdata[registerIndex] = reader.read_unchecked<uint16_t>();
-                // TODO: make it read uint8_t for COILS and Discrete inputs
             }
+        } else if ((request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_COILS) ||
+                   (request.m_functionCode == ModbusDefinitions::FunctionCodes::READ_DISCRETE_INPUTS)) {
+            // TODO: Reading packed bits is not supported yet (planned for v2)
+            success = false;
         } else if ((request.m_functionCode == ModbusDefinitions::FunctionCodes::WRITE_MULTIPLE_COILS) ||
                    (request.m_functionCode == ModbusDefinitions::FunctionCodes::WRITE_MULTIPLE_REGISTERS) ||
                    (request.m_functionCode == ModbusDefinitions::FunctionCodes::WRITE_SINGLE_COIL) ||
@@ -348,7 +349,7 @@ class ModbusClient : public ModbusClientInterface
     {
         DoneCallback callback = m_currentRequests.m_callback;
         m_currentRequests     = {};
-        callback.call_if(Result::NO_ERROR);
+        callback.call_if(result);
     }
 
   private:

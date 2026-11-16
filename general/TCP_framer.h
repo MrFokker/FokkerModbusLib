@@ -12,7 +12,7 @@ struct TCPFramer {
     static constexpr uint16_t MODBUS_PROTOCOL_ID   = 0x0000;
 
     // Build frame
-    static inline bool BuildAduFrame(uint8_t* buffer, const uint8_t pduSize, const uint16_t transactionId, const uint8_t unitId)
+    static inline bool BuildAduFrame(uint8_t* buffer, const uint16_t pduSize, const uint16_t transactionId, const uint8_t unitId)
     {
         if ((pduSize + ADU_BEGIN_SIZE_BYTES + ADU_END_SIZE_BYTES) > MAX_PDU_SIZE)
             return false;
@@ -29,11 +29,11 @@ struct TCPFramer {
         return true;
     }
 
-    // Parse frame
-    static inline bool ValidateAduFrame(const uint8_t* buffer, const uint8_t aduSize, const uint16_t transactionId, const uint8_t unitId)
+    // Parse frame, returns the PDU size or 0 when the frame is invalid
+    static inline uint16_t ValidateAduFrame(const uint8_t* buffer, const uint16_t aduSize, const uint16_t transactionId, const uint8_t unitId)
     {
         if ((aduSize < MINIMUM_PDU_SIZE) || (aduSize > MAX_PDU_SIZE))
-            return false;
+            return 0;
 
         const uint16_t expectedLength = aduSize - 6;
         bool           valid          = true;
@@ -46,7 +46,7 @@ struct TCPFramer {
         valid = valid && (buffer[5] == ModbusDefinitions::LSB(expectedLength));
         valid = valid && (buffer[6] == unitId);
 
-        return valid;
+        return valid ? (aduSize - ADU_BEGIN_SIZE_BYTES - ADU_END_SIZE_BYTES) : 0;
     }
 };
 
