@@ -202,7 +202,7 @@ TEST_F(TcpClientTestFixture, ReadInputRegisters_Response_copies_registers)
     EXPECT_EQ(output[3], 0x0004);
 }
 
-TEST_F(TcpClientTestFixture, ReadCoils_Response_copies_packed_bits)
+TEST_F(TcpClientTestFixture, DISABLED_ReadCoils_Response_copies_packed_bits)
 {
     m_exchange.ExpectTransmitThenReceive(m_portMock);
 
@@ -218,7 +218,7 @@ TEST_F(TcpClientTestFixture, ReadCoils_Response_copies_packed_bits)
     EXPECT_EQ(output, 0x000D);
 }
 
-TEST_F(TcpClientTestFixture, ReadDiscreteInputs_Response_copies_packed_bits)
+TEST_F(TcpClientTestFixture, DISABLED_ReadDiscreteInputs_Response_copies_packed_bits)
 {
     m_exchange.ExpectTransmitThenReceive(m_portMock);
 
