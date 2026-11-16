@@ -22,7 +22,7 @@ target_include_directories(FokkerModbusLib
 
 target_link_libraries(FokkerModbusLib
     INTERFACE 
-        etl
+        "etl"
 )
 
 target_compile_definitions(FokkerModbusLib
