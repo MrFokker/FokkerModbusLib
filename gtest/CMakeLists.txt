@@ -10,10 +10,12 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(FokkerModbusLibTests
     RTU/modbus_RTU_client_tests.cpp
+    TCP/modbus_TCP_client_tests.cpp
 )
 
 target_include_directories(FokkerModbusLibTests
      PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/gmock)
 
 target_link_libraries(FokkerModbusLibTests

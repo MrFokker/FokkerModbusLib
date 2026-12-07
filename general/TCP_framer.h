@@ -3,32 +3,50 @@
 
 #include "general_modbus_definitions.h"
 
-struct TCPFramer
-{
+struct TCPFramer {
     // Constants
-    static constexpr uint16_t MAX_PDU_SIZE = 260;
-    static constexpr uint16_t ADU_BEGIN_SIZE_BYTES  = 7;
-    static constexpr uint16_t ADU_END_SIZE_BYTES  = 0;
+    static constexpr uint16_t ADU_BEGIN_SIZE_BYTES = 7;
+    static constexpr uint16_t ADU_END_SIZE_BYTES   = 0;
+    static constexpr uint16_t MINIMUM_PDU_SIZE     = ADU_BEGIN_SIZE_BYTES + ADU_END_SIZE_BYTES + ModbusDefinitions::MINIMUM_ADU_SIZE;
+    static constexpr uint16_t MAX_PDU_SIZE         = 260;
+    static constexpr uint16_t MODBUS_PROTOCOL_ID   = 0x0000;
 
     // Build frame
-    static inline bool BuildAduFrame(const uint8_t targetAddress, uint8_t* buffer, const uint8_t pduSize)
+    static inline bool BuildAduFrame(uint8_t* buffer, const uint16_t pduSize, const uint16_t transactionId, const uint8_t unitId)
     {
-        if ((pduSize + ADU_BEGIN_SIZE_BYTES + ADU_END_SIZE_BYTES) > MAX_PDU_SIZE) 
-        {
+        if ((pduSize + ADU_BEGIN_SIZE_BYTES + ADU_END_SIZE_BYTES) > MAX_PDU_SIZE)
             return false;
-        }
-        buffer[0] = targetAddress;
-        uint16_t crc = CalcCRC16(buffer, ADU_BEGIN_SIZE_BYTES + pduSize);
-        buffer[ADU_BEGIN_SIZE_BYTES + pduSize] = ModbusDefinitions::LSB(crc);
-        buffer[ADU_BEGIN_SIZE_BYTES + pduSize + 1] = ModbusDefinitions::MSB(crc);
+
+        const uint16_t length = pduSize + sizeof(unitId);
+
+        buffer[0] = ModbusDefinitions::MSB(transactionId);
+        buffer[1] = ModbusDefinitions::LSB(transactionId);
+        buffer[2] = ModbusDefinitions::MSB(MODBUS_PROTOCOL_ID);
+        buffer[3] = ModbusDefinitions::LSB(MODBUS_PROTOCOL_ID);
+        buffer[4] = ModbusDefinitions::MSB(length);
+        buffer[5] = ModbusDefinitions::LSB(length);
+        buffer[6] = unitId;
         return true;
     }
 
-    // Parse frame
-    static inline bool ValidateAduFrame(const uint8_t targetAddress, const uint8_t* buffer, const uint8_t aduSize)
+    // Parse frame, returns the PDU size or 0 when the frame is invalid
+    static inline uint16_t ValidateAduFrame(const uint8_t* buffer, const uint16_t aduSize, const uint16_t transactionId, const uint8_t unitId)
     {
-        uint16_t crc = CalcCRC16(buffer, aduSize - ADU_END_SIZE_BYTES);
-        return (aduSize < 5) &&  (targetAddress == buffer[0]) && (ModbusDefinitions::LSB(crc) == buffer[aduSize - 2]) && (ModbusDefinitions::MSB(crc) == buffer[aduSize - 1]);
+        if ((aduSize < MINIMUM_PDU_SIZE) || (aduSize > MAX_PDU_SIZE))
+            return 0;
+
+        const uint16_t expectedLength = aduSize - 6;
+        bool           valid          = true;
+
+        valid = valid && (buffer[0] == ModbusDefinitions::MSB(transactionId));
+        valid = valid && (buffer[1] == ModbusDefinitions::LSB(transactionId));
+        valid = valid && (buffer[2] == ModbusDefinitions::MSB(MODBUS_PROTOCOL_ID));
+        valid = valid && (buffer[3] == ModbusDefinitions::LSB(MODBUS_PROTOCOL_ID));
+        valid = valid && (buffer[4] == ModbusDefinitions::MSB(expectedLength));
+        valid = valid && (buffer[5] == ModbusDefinitions::LSB(expectedLength));
+        valid = valid && (buffer[6] == unitId);
+
+        return valid ? (aduSize - ADU_BEGIN_SIZE_BYTES - ADU_END_SIZE_BYTES) : 0;
     }
 };
 
